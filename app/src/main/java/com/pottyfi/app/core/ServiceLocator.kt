@@ -9,6 +9,7 @@ import com.pottyfi.shared.data.MusicRepository
 import com.pottyfi.shared.data.groq.GroqClient
 import com.pottyfi.shared.data.ArtistImages
 import com.pottyfi.shared.data.lastfm.LastFmClient
+import com.pottyfi.shared.data.lyrics.LyricsClient
 import com.pottyfi.shared.data.pi.DownloadMonitor
 import com.pottyfi.shared.data.pi.PottyFiApiClient
 import com.pottyfi.shared.data.ai.ChatHistoryStore
@@ -133,6 +134,8 @@ object ServiceLocator {
     val downloadMonitor: DownloadMonitor by lazy { DownloadMonitor(pottyFiApiClient) }
 
     val lastFmClient: LastFmClient by lazy { LastFmClient(internetHttpClient) }
+
+    val lyricsClient: LyricsClient by lazy { LyricsClient(internetHttpClient) }
 
     /** Artist photos from Deezer; Navidrome only has Last.fm's placeholder star. */
     val artistImages: ArtistImages by lazy { ArtistImages(PrefsKeyValueStore(appContext, "pottyfi_artist_images"), internetHttpClient) }

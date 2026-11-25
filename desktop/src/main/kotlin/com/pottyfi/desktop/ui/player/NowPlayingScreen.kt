@@ -74,6 +74,9 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
@@ -135,6 +138,7 @@ fun NowPlayingScreen(onCollapse: () -> Unit, modifier: Modifier = Modifier) {
 
     var scrubbing by remember { mutableStateOf<Float?>(null) }
     var picking by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
 
 
@@ -195,8 +199,46 @@ fun NowPlayingScreen(onCollapse: () -> Unit, modifier: Modifier = Modifier) {
         ) {
             // The cover takes every bit of space the text and controls don't need:
             // the largest square that fits, not a fixed 340dp stamp in the middle.
-            BoxWithConstraints(
+            // Lyrics take the cover's place rather than squeezing in beside it: the words
+            // need the width, and the cover is still in the bar the moment you close this.
+            // Crossfades rather than snapping; the incoming view arrives a beat after the
+            // outgoing one starts leaving, so the swap never shows a doubled frame.
+            AnimatedContent(
+                targetState = showLyrics,
+                transitionSpec = {
+                    (fadeIn(tween(320, delayMillis = 60)) + scaleIn(tween(320), initialScale = 0.97f))
+                        .togetherWith(fadeOut(tween(180)))
+                },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
+                label = "lyrics",
+            ) { lyricsOn ->
+            if (lyricsOn) {
+                // The cover stays on screen beside the words instead of being replaced
+                // by them; the words get the wider side.
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(32.dp),
+                ) {
+                    BoxWithConstraints(Modifier.weight(0.42f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        val side = minOf(maxWidth, maxHeight) * 0.9f
+                        CoverArt(
+                            song = song,
+                            modifier = Modifier
+                                .size(side)
+                                .shadow(40.dp, RoundedCornerShape(COVER_CORNER_DP.dp), clip = false)
+                                .clip(RoundedCornerShape(COVER_CORNER_DP.dp)),
+                        )
+                    }
+                    LyricsPanel(
+                        song = song,
+                        positionMs = playback.positionMs,
+                        onSeek = player::seekTo,
+                        modifier = Modifier.weight(0.58f).fillMaxHeight(),
+                    )
+                }
+            } else BoxWithConstraints(
+                modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
                 val side = minOf(maxWidth, maxHeight) * PlayerPrefs.coverScale
@@ -257,6 +299,8 @@ fun NowPlayingScreen(onCollapse: () -> Unit, modifier: Modifier = Modifier) {
                         )
                     }
                 }
+            }
+
             }
 
             AnimatedContent(
@@ -393,6 +437,15 @@ fun NowPlayingScreen(onCollapse: () -> Unit, modifier: Modifier = Modifier) {
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+
+                IconButton(onClick = { showLyrics = !showLyrics }) {
+                    Icon(
+                        Icons.Rounded.Lyrics,
+                        contentDescription = if (showLyrics) "Show the cover" else "Show lyrics",
+                        tint = if (showLyrics) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
 
                 Box {

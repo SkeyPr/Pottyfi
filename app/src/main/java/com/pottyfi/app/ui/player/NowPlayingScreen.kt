@@ -72,6 +72,13 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlaylistAdd
+import com.pottyfi.shared.subsonic.Song
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Repeat
@@ -117,6 +124,12 @@ import java.util.Locale
  * The full-screen player. Reached by tapping the mini-player; dismissed with the chevron,
  * a swipe down, or the back gesture.
  */
+/**
+ * Height of the lyrics band under the cover in portrait: about five lines, enough to
+ * read ahead of the current one without taking the screen from the record.
+ */
+private val LYRICS_BAND = 190.dp
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingScreen(
@@ -136,6 +149,23 @@ fun NowPlayingScreen(
     BackHandler(onBack = onDismiss)
 
     var showQueue by remember { mutableStateOf(false) }
+    var showLyrics by remember { mutableStateOf(false) }
+    val lyricsSwap: AnimatedContentTransitionScope<Boolean>.() -> ContentTransform = {
+        (fadeIn(tween(320, delayMillis = 60)) + scaleIn(tween(320), initialScale = 0.97f))
+            .togetherWith(fadeOut(tween(180)))
+    }
+    // The lyrics lookup wants a Song; the player only knows these fields of one.
+    val lyricSong = remember(state.currentMediaId, state.durationMs) {
+        state.currentMediaId?.let { id ->
+            Song(
+                id = id,
+                title = state.title.orEmpty(),
+                artist = state.artist,
+                album = state.album,
+                duration = (state.durationMs / 1000).toInt().takeIf { it > 0 },
+            )
+        }
+    }
     // While dragging, the slider must follow the finger, not the player's ticker.
     var scrubbing by remember { mutableStateOf(false) }
     var scrubPosition by remember { mutableFloatStateOf(0f) }
@@ -216,6 +246,8 @@ fun NowPlayingScreen(
                 onDismiss = onDismiss,
                 onAddToPlaylist = onAddToPlaylist,
                 onQueue = { showQueue = true },
+                lyricsOn = showLyrics,
+                onLyrics = { showLyrics = !showLyrics },
             )
         }
         val cover: @Composable (Modifier) -> Unit = { m ->
@@ -246,12 +278,52 @@ fun NowPlayingScreen(
                 modifier = Modifier.fillMaxSize().then(safe).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                cover(Modifier.weight(1f).fillMaxHeight().padding(vertical = 20.dp))
+                if (showLyrics && lyricSong != null) {
+                    // With the words taking the right column, the title, artist and album
+                    // move under the cover so the screen still says what is playing.
+                    BoxWithConstraints(
+                        Modifier.weight(1f).fillMaxHeight().padding(vertical = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        // The cover is the largest square that leaves room for the title
+                        // under it, and the title is exactly that wide, so the two edges
+                        // line up instead of the text overhanging the art.
+                        val side = minOf(maxWidth * 0.9f, maxHeight - 124.dp)  // two title lines + the artist line
+                        Column(Modifier.width(side)) {
+                            cover(Modifier.size(side))
+                            Spacer(Modifier.height(12.dp))
+                            TrackDetails(state, slideDir)
+                        }
+                    }
+                } else {
+                    cover(Modifier.weight(1f).fillMaxHeight().padding(vertical = 20.dp))
+                }
                 Column(Modifier.weight(1f).fillMaxHeight().padding(start = 20.dp, end = 16.dp)) {
                     topBar()
-                    Spacer(Modifier.weight(1f))
-                    details()
-                    Spacer(Modifier.weight(1f))
+                    AnimatedContent(
+                        targetState = showLyrics && lyricSong != null,
+                        transitionSpec = lyricsSwap,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        label = "lyrics-landscape",
+                    ) { lyricsOn ->
+                        Column(Modifier.fillMaxSize()) {
+                            if (lyricsOn && lyricSong != null) {
+                                // Cover stays on the left; the words get this column,
+                                // with the scrubber and transport still under them.
+                                LyricsPanel(lyricSong, state.positionMs, onSeek, Modifier.weight(1f).fillMaxWidth())
+                                PlayerScrubber(state, onSeek, idleness = idleness)
+                                Spacer(Modifier.height(6.dp))
+                                Box(Modifier.graphicsLayer { alpha = chromeAlpha() }) {
+                                    Transport(state, onPlayPause, onNext, onPrevious, onToggleShuffle, onCycleRepeat)
+                                }
+                                Spacer(Modifier.height(12.dp))
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                                details()
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
                 }
             }
         } else {
@@ -260,27 +332,61 @@ fun NowPlayingScreen(
                 topBar()
                 // Cover and title as one group, centred between the top row and the
                 // controls, so the title sits right under the art instead of across a gap.
-                Column(
+                AnimatedContent(
+                    targetState = showLyrics && lyricSong != null,
+                    transitionSpec = lyricsSwap,
                     modifier = Modifier.fillMaxWidth().weight(1f),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        Modifier.fillMaxWidth(PlayerLook.coverScale).weight(1f, fill = false).aspectRatio(1f),
-                        contentAlignment = Alignment.Center,
+                    label = "lyrics-portrait",
+                ) { lyricsOn ->
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        AuroraArtwork(
-                            holder = holder,
-                            mediaId = state.currentMediaId,
-                            artworkUri = state.artworkUri,
-                            slideDir = slideDir,
-                            fillBox = true,
-                        )
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    // Same width as the cover, so the title lines up with its edges.
-                    Box(Modifier.fillMaxWidth(PlayerLook.coverScale)) {
-                        TrackDetails(state, slideDir, idleness = idleness)
+                            if (lyricsOn && lyricSong != null) {
+                                // The cover stays the hero: still big, still glowing, with the
+                                // title under it as usual. The words are a band of a few lines
+                                // beneath, not the whole screen - a thumbnail and a wall of text
+                                // made the lyrics feel like the point and the record an icon.
+                                Box(
+                                    Modifier.fillMaxWidth(PlayerLook.coverScale * 0.82f)
+                                        .weight(1f, fill = false)
+                                        .aspectRatio(1f),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    AuroraArtwork(
+                                        holder = holder,
+                                        mediaId = state.currentMediaId,
+                                        artworkUri = state.artworkUri,
+                                        slideDir = slideDir,
+                                        fillBox = true,
+                                    )
+                                }
+                                Spacer(Modifier.height(16.dp))
+                                Box(Modifier.fillMaxWidth(PlayerLook.coverScale)) {
+                                    TrackDetails(state, slideDir)
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                LyricsPanel(lyricSong, state.positionMs, onSeek, Modifier.fillMaxWidth().height(LYRICS_BAND))
+                            } else Box(
+                                Modifier.fillMaxWidth(PlayerLook.coverScale).weight(1f, fill = false).aspectRatio(1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                AuroraArtwork(
+                                    holder = holder,
+                                    mediaId = state.currentMediaId,
+                                    artworkUri = state.artworkUri,
+                                    slideDir = slideDir,
+                                    fillBox = true,
+                                )
+                            }
+                            if (!(lyricsOn && lyricSong != null)) {
+                                Spacer(Modifier.height(20.dp))
+                                // Same width as the cover, so the title lines up with its edges.
+                                Box(Modifier.fillMaxWidth(PlayerLook.coverScale)) {
+                                    TrackDetails(state, slideDir, idleness = idleness)
+                                }
+                            }
                     }
                 }
                 Spacer(Modifier.height(18.dp))
@@ -400,6 +506,8 @@ private fun PlayerTopBar(
     onDismiss: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onQueue: () -> Unit,
+    lyricsOn: Boolean,
+    onLyrics: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().graphicsLayer { this.alpha = alpha() },
@@ -415,6 +523,13 @@ private fun PlayerTopBar(
             textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f),
         )
+        IconButton(onClick = onLyrics) {
+            Icon(
+                Icons.Rounded.Lyrics,
+                contentDescription = if (lyricsOn) "Show the cover" else "Show lyrics",
+                tint = if (lyricsOn) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+            )
+        }
         IconButton(onClick = onAddToPlaylist) {
             Icon(Icons.Rounded.PlaylistAdd, contentDescription = "Add to playlist")
         }

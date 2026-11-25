@@ -12,6 +12,7 @@ import com.pottyfi.shared.subsonic.Song
 import com.pottyfi.desktop.playback.Downloads
 import com.pottyfi.shared.data.pi.DriveReset
 import com.pottyfi.shared.data.pi.DriveStatus
+import com.pottyfi.shared.data.lyrics.Lyrics
 import com.pottyfi.shared.theme.AmbientPalette
 import okhttp3.OkHttpClient
 import java.security.MessageDigest
@@ -228,6 +229,36 @@ fun main() {
     val fromPatch = AmbientPalette.fromPixels(mostlyBlack)
     check("6% green on black still reads as green", fromPatch?.let { hueOf(it.light) in 90f..160f } == true,
         fromPatch?.let { "hue=" + hueOf(it.light).toInt() }.orEmpty())
+
+    println()
+    println("  Lyrics")
+    println("  " + "-".repeat(66))
+
+    val lrc = """
+        [ti:Money Trees]
+        [00:12.34] Me and my niggas tryna get it
+        [00:15.00]
+        [01:02.5][02:30.00] Dreams of living life like rappers do
+        [00:20.00]  Bump that new E-40
+    """.trimIndent()
+    val synced = Lyrics.parse(synced = lrc, plain = null)
+    check("synced lyrics parse into timed lines", synced is Lyrics.Synced)
+    val lines = (synced as? Lyrics.Synced)?.lines.orEmpty()
+    check("lines come out in time order", lines.map { it.timeMs } == listOf(12_340L, 15_000L, 20_000L, 62_500L, 150_000L),
+        lines.map { it.timeMs }.toString())
+    check("a line with two stamps appears at both", lines.count { it.text == "Dreams of living life like rappers do" } == 2)
+    check("metadata tags are not lyrics", lines.none { it.text.contains("Money Trees") })
+    check("text is trimmed, blank lines kept as pauses", lines[2].text == "Bump that new E-40" && lines[1].text == "")
+    val s = synced as Lyrics.Synced
+    check("before the first line, nothing is current", s.indexAt(5_000) == -1)
+    check("exactly on a stamp, that line is current", s.indexAt(15_000) == 1)
+    check("between stamps, the earlier line holds", s.indexAt(61_000) == 2)
+    check("after the last line, it stays current", s.indexAt(999_000) == 4)
+    check("plain lyrics fall back when there are no stamps",
+        Lyrics.parse(synced = null, plain = "line one\nline two") == Lyrics.Plain(listOf("line one", "line two")))
+    check("a synced field with no stamps is treated as plain",
+        Lyrics.parse(synced = "just words", plain = null) == Lyrics.Plain(listOf("just words")))
+    check("nothing at all is None", Lyrics.parse(null, "   ") == Lyrics.None)
 
     println()
     println("  Downloads surviving a restart")

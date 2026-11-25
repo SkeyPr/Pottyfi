@@ -17,6 +17,7 @@ import com.pottyfi.shared.data.ai.ChatSession
 import com.pottyfi.shared.data.ai.MusicTools
 import com.pottyfi.shared.data.groq.GroqClient
 import com.pottyfi.shared.data.lastfm.LastFmClient
+import com.pottyfi.shared.data.lyrics.LyricsClient
 import com.pottyfi.shared.data.pi.DownloadMonitor
 import com.pottyfi.shared.data.pi.PottyFiApiClient
 import com.pottyfi.shared.data.LibraryCacheStore
@@ -128,6 +129,8 @@ object DesktopServices {
     val coverArt: CoverArtLoader by lazy { CoverArtLoader(okHttpClient, cacheDir) }
 
     val lastFm: LastFmClient by lazy { LastFmClient(okHttpClient) }
+
+    val lyrics: LyricsClient by lazy { LyricsClient(okHttpClient) }
 
     val groq: GroqClient by lazy { GroqClient(okHttpClient) }
 
