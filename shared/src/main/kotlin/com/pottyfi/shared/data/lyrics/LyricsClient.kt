@@ -49,16 +49,23 @@ class LyricsClient(private val http: OkHttpClient) {
         val artist = leadArtist(song.artist)
         val title = cleanTitle(song.title)
 
-        // Exact lookup first: cheap, and right whenever the tags are clean.
-        exact(artist, title, song.album, song.duration)?.let { return@withContext it.toLyrics() }
+        // Exact lookup first: cheap, and right whenever the tags are clean - unless
+        // the upload it found is a censored one.
+        val exact = exact(artist, title, song.album, song.duration)
+        if (exact != null && exact.hasWords() && !exact.censored()) return@withContext exact.toLyrics()
 
-        // Then a search, keeping only results that are plausibly this recording. A
-        // radio edit and an extended mix share a title; the length tells them apart.
-        val best = search(artist, title)
-            .filter { it.syncedLyrics != null || it.plainLyrics != null || it.instrumental }
+        // Otherwise pool the exact hit with the search results and choose. Only results
+        // that are plausibly this recording count: a radio edit and an extended mix share
+        // a title, and the length tells them apart.
+        val candidates = (listOfNotNull(exact) + search(artist, title))
+            .filter { it.hasWords() || it.instrumental }
             .filter { r -> song.duration == null || r.duration == null || abs(r.duration - song.duration) <= 8 }
-            .sortedByDescending { it.syncedLyrics != null }
-            .firstOrNull()
+        val best = candidates.sortedWith(
+            // Fewest masks first, then synced before plain. A censored version still
+            // beats nothing at all.
+            compareBy<Record> { Lyrics.censorScore(it.syncedLyrics ?: it.plainLyrics) }
+                .thenByDescending { it.syncedLyrics != null }
+        ).firstOrNull()
         best?.toLyrics() ?: Lyrics.None
     }
 
@@ -92,6 +99,10 @@ class LyricsClient(private val http: OkHttpClient) {
     }
 
     private fun Record.toLyrics() = Lyrics.parse(syncedLyrics, plainLyrics, instrumental)
+
+    private fun Record.hasWords() = !syncedLyrics.isNullOrBlank() || !plainLyrics.isNullOrBlank()
+
+    private fun Record.censored() = Lyrics.looksCensored(syncedLyrics ?: plainLyrics)
 
     companion object {
         private const val TAG = "LyricsClient"

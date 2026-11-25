@@ -260,6 +260,27 @@ fun main() {
         Lyrics.parse(synced = "just words", plain = null) == Lyrics.Plain(listOf("just words")))
     check("nothing at all is None", Lyrics.parse(null, "   ") == Lyrics.None)
 
+    // LRCLIB is community-submitted and some uploads are masked. When there is a choice,
+    // the unmasked one wins - so masking has to be recognised, without mistaking
+    // ordinary punctuation for it.
+    check("a masked slur reads as censored", Lyrics.looksCensored("[00:12.34] Me and my n****s tryna get it"))
+    check("a masked curse reads as censored", Lyrics.looksCensored("what the f**k"))
+    check("a word dropped for stars reads as censored", Lyrics.looksCensored("bad ***, I said"))
+    check("the uncensored line does not", !Lyrics.looksCensored("[00:12.34] Me and my niggas tryna get it"))
+    check("arithmetic and footnotes do not", !Lyrics.looksCensored("5 * 3 = 15 (*)"))
+    check("no text is not censored", !Lyrics.looksCensored(null))
+
+    // The other masking style on LRCLIB: the word replaced by a dash standing alone.
+    // Real lyrics use spaced dashes as punctuation too, so versions are compared by
+    // how many masks they carry rather than judged yes/no.
+    val dashed = "[00:23.76] I got three young – down to bust out the heat\n[00:30.00] not one of y'all – gon' be – with me"
+    val clean = "[00:23.70] I got three young niggas down to bust out the heat\n[00:30.00] not one of y'all hoes gon' be fuckin' with me"
+    check("dash-for-a-word reads as censored", Lyrics.looksCensored(dashed))
+    check("the dashed version scores worse than the clean one",
+        Lyrics.censorScore(dashed) > Lyrics.censorScore(clean),
+        "${Lyrics.censorScore(dashed)} vs ${Lyrics.censorScore(clean)}")
+    check("a hyphenated word is not a mask", Lyrics.censorScore("chk-chk, grra, Jay-Z") == 0)
+
     println()
     println("  Downloads surviving a restart")
     println("  " + "-".repeat(66))

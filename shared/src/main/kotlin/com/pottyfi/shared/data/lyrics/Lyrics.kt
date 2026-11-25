@@ -47,6 +47,28 @@ sealed interface Lyrics {
     data object None : Lyrics
 
     companion object {
+        /**
+         * Masking as community uploads do it:
+         *  - a letter run into two or more stars or hashes ("n****s", "f**k")
+         *  - a word replaced outright by three or more of them
+         *  - a word replaced by an en or em dash standing alone ("three young – down")
+         * A lone star (arithmetic, a footnote) and a hyphen inside a word ("Jay-Z",
+         * "chk-chk") are not it.
+         */
+        private val MASK = Regex("""[A-Za-z][*#]{2,}|(^|\s)[*#]{3,}|\s[–—]\s""")
+
+        /**
+         * How many masks the text carries.
+         *
+         * A count, not a yes/no, because a spaced dash is also ordinary punctuation:
+         * two uploads of the same song share their real punctuation, so whichever has
+         * fewer marks is the one with fewer words removed.
+         */
+        fun censorScore(text: String?): Int = text?.let { MASK.findAll(it).count() } ?: 0
+
+        /** True when the text carries any masking at all. */
+        fun looksCensored(text: String?): Boolean = censorScore(text) > 0
+
         // [mm:ss], [mm:ss.x], [mm:ss.xx] or [mm:ss.xxx] - LRC files use all four.
         private val STAMP = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?]""")
 
