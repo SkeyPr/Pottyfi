@@ -168,6 +168,19 @@ fun main() {
     check("a download-made playlist is filed as an album", state.albumPlaylists.map { it.id } == listOf("p2"))
     check("hand-made playlists stay in Playlists", state.ownPlaylists.map { it.id } == listOf("p1"))
 
+    // Screens read these several times per recomposition, so each one must be worked
+    // out once per state and handed back as the same list after that.
+    check("derived lists are computed once per state",
+        state.visibleAlbums === state.visibleAlbums &&
+            state.mergedArtists === state.mergedArtists &&
+            state.visibleArtists === state.visibleArtists &&
+            state.visiblePlaylists === state.visiblePlaylists &&
+            state.ownPlaylists === state.ownPlaylists)
+    // ...and a new state must never inherit the old one's answer.
+    val filtered = state.copy(playlistQuery = "throne")
+    check("a changed filter is not served a stale cache",
+        filtered.visibleAlbums.map { it.id } == listOf("a3") && state.visibleAlbums.size == 2)
+
     println()
     println("  Ambient palette (shared with the phone)")
     println("  " + "-".repeat(66))

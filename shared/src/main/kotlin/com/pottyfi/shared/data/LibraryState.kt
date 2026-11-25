@@ -107,8 +107,9 @@ data class LibraryUiState(
      * playlist the nightly rebuild has since resized or deleted can never appear stale
      * or as a dead tile.
      */
-    val recentPlaylists: List<Playlist>
-        get() = recentPlaylistIds.mapNotNull { id -> playlists.firstOrNull { it.id == id } }
+    val recentPlaylists: List<Playlist> by cached {
+        recentPlaylistIds.mapNotNull { id -> playlists.firstOrNull { it.id == id } }
+    }
 
     /**
      * Playlists matching the filter, most played first.
@@ -117,13 +118,12 @@ data class LibraryUiState(
      * actually in daily use. Anything never played keeps its place in name order at the
      * bottom, so an unplayed playlist is still easy to find by eye.
      */
-    val visiblePlaylists: List<Playlist>
-        get() {
+    val visiblePlaylists: List<Playlist> by cached {
             val needle = playlistQuery.squash()
             val matching =
                 if (needle.isEmpty()) playlists
                 else playlists.filter { it.name.squash().contains(needle) }
-            return matching.sortedWith(
+            matching.sortedWith(
                 compareByDescending<Playlist> { playlistPlayCounts[it.id] ?: 0 }
                     .thenBy { it.name.lowercase() }
             )
@@ -133,12 +133,14 @@ data class LibraryUiState(
         name.trim().lowercase() in albumNames
 
     /** Download-made playlists that mirror a record, listed apart as Albums. */
-    val albumPlaylists: List<Playlist>
-        get() = visiblePlaylists.filter { it.looksLikeAlbum() }
+    val albumPlaylists: List<Playlist> by cached {
+        visiblePlaylists.filter { it.looksLikeAlbum() }
+    }
 
     /** Everything the owner actually made. */
-    val ownPlaylists: List<Playlist>
-        get() = visiblePlaylists.filterNot { it.looksLikeAlbum() }
+    val ownPlaylists: List<Playlist> by cached {
+        visiblePlaylists.filterNot { it.looksLikeAlbum() }
+    }
 
     /**
      * Rank of each album and artist in the play history, lowest = most recent.
@@ -147,20 +149,22 @@ data class LibraryUiState(
      * where it was last heard. Anything never played gets a rank past the end and
      * falls to the bottom in name order.
      */
-    private val albumRank: Map<String, Int>
-        get() = buildMap {
+    private val albumRank: Map<String, Int> by cached {
+        buildMap {
             recentSongs.forEachIndexed { i, song ->
                 song.albumId?.let { putIfAbsent(it, i) }
             }
         }
+    }
 
-    private val artistRank: Map<String, Int>
-        get() = buildMap {
+    private val artistRank: Map<String, Int> by cached {
+        buildMap {
             recentSongs.forEachIndexed { i, song ->
                 val lead = splitArtistCredit(song.artist ?: "").firstOrNull()?.lowercase()
                 if (!lead.isNullOrBlank()) putIfAbsent(lead, i)
             }
         }
+    }
 
     /**
      * One entry per actual person, not per credit string.
@@ -174,8 +178,7 @@ data class LibraryUiState(
      * so artwork can use it; opening an artist goes by name, since no single row
      * covers every track they appear on.
      */
-    val mergedArtists: List<Artist>
-        get() {
+    val mergedArtists: List<Artist> by cached {
             val byName = linkedMapOf<String, Artist>()
             for (row in artists) {
                 for (piece in splitArtistCredit(row.name)) {
@@ -194,18 +197,17 @@ data class LibraryUiState(
                     }
                 }
             }
-            return byName.values.toList()
+            byName.values.toList()
         }
 
     /** Artists matching the filter, most recently played first. */
-    val visibleArtists: List<Artist>
-        get() {
+    val visibleArtists: List<Artist> by cached {
             val needle = playlistQuery.squash()
             val matching =
                 if (needle.isEmpty()) mergedArtists
                 else mergedArtists.filter { it.name.squash().contains(needle) }
             val rank = artistRank
-            return matching.sortedWith(
+            matching.sortedWith(
                 compareBy<Artist> { rank[it.name.trim().lowercase()] ?: Int.MAX_VALUE }
                     .thenBy { it.name.lowercase() }
             )
@@ -218,8 +220,7 @@ data class LibraryUiState(
      * named after a record. Those playlists are still kept out of the Playlists tab,
      * but they were never what "Albums" should mean - there are 827 real ones.
      */
-    val visibleAlbums: List<Album>
-        get() {
+    val visibleAlbums: List<Album> by cached {
             val needle = playlistQuery.squash()
             // A one-track "album" is a single that was never on a record. There are
             // hundreds, and they bury the real albums. They stay reachable through
@@ -232,11 +233,23 @@ data class LibraryUiState(
                         (it.artist ?: "").squash().contains(needle)
                 }
             val rank = albumRank
-            return matching.sortedWith(
+            matching.sortedWith(
                 compareBy<Album> { rank[it.id] ?: Int.MAX_VALUE }
                     .thenBy { it.name.lowercase() }
             )
         }
 
     private fun String.squash(): String = lowercase().filter { it.isLetterOrDigit() }
+
+    /**
+     * Worked out on first read, then handed back as-is.
+     *
+     * These were plain getters, so every read refiltered, resplit and resorted - and
+     * screens read them several times per recomposition, including every frame of the
+     * ambient colour fade and every time a Deezer photo arrived. Caching per instance
+     * is safe because this class is immutable: any change is a copy(), and a copy gets
+     * fresh caches. PUBLICATION rather than NONE because the state is read from both
+     * the UI thread and the loaders; at worst two threads compute the same answer.
+     */
+    private fun <T> cached(compute: () -> T) = lazy(LazyThreadSafetyMode.PUBLICATION, compute)
 }
