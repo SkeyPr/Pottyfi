@@ -1,0 +1,17 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+/app/build
+
+# Every module's build output - desktop/build holds GeneratedSecrets.kt with real API keys
+build/
+.kotlin/
+*.jks
+*.keystore

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Navidrome is served over plain HTTP on the LAN / Tailscale, and the host is
+  typed by the user at runtime, so cleartext must be permitted app-wide.
+  This is a personal sideloaded app on a private network — not a public build.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

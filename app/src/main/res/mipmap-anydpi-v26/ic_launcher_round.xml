@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The logo is a photo, so it is the background layer at full bleed and there is no
+  foreground: launcher masks then crop it like any photo icon. No monochrome layer —
+  a photo cannot be reduced to a themed silhouette legibly.
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@mipmap/ic_launcher_background" />
+    <foreground android:drawable="@android:color/transparent" />
+</adaptive-icon>
