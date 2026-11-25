@@ -170,7 +170,30 @@ data class DriveStatus(
     @SerialName("recent_log") val recentLog: List<String> = emptyList(),
 ) {
     val isHealthy: Boolean get() = health == "ok"
+
+    /**
+     * What the last reset actually did, in words for the settings card.
+     *
+     * drive-recover reads a real song before touching anything and stops if that
+     * works. The apps used to report that as "Drive is back: drive already healthy,
+     * nothing to do", which made a reset that correctly found no fault look like a
+     * button that did nothing - usually pressed when the real problem was somewhere
+     * else entirely, like a failing download. One wording, shared by both apps.
+     */
+    val resetSummary: String
+        get() = when {
+            reset.detail.contains("nothing to do") ->
+                "The drive was already fine, so there was nothing to reset. If songs " +
+                    "won't play or downloads keep failing, the drive isn't the cause."
+            isHealthy -> "Drive is back: ${reset.detail.substringAfterTimestamp()}"
+            reset.ok == true -> reset.detail.substringAfterTimestamp()
+            else -> reset.detail.substringAfterTimestamp().ifBlank { "Recovery failed" }
+        }
 }
+
+/** drive-recover prefixes every line with "yyyy-MM-dd HH:mm:ss "; the card has no use for it. */
+private fun String.substringAfterTimestamp(): String =
+    replace(Regex("""^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\s*"""), "")
 
 /**
  * Albums ordered by the newest track they contain.

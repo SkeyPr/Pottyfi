@@ -106,11 +106,7 @@ class SettingsModel(private val scope: CoroutineScope) {
                     _state.update {
                         it.copy(
                             driveBusy = false,
-                            driveMessage = when {
-                                status.isHealthy -> "Drive is back: ${status.reset.detail}"
-                                status.reset.ok == true -> status.reset.detail
-                                else -> status.reset.detail.ifBlank { "Recovery failed" }
-                            },
+                            driveMessage = status.resetSummary,
                         )
                     }
                     return@launch

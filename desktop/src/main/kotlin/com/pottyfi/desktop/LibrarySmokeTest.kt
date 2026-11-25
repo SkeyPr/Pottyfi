@@ -10,6 +10,8 @@ import com.pottyfi.shared.subsonic.Artist
 import com.pottyfi.shared.subsonic.Playlist
 import com.pottyfi.shared.subsonic.Song
 import com.pottyfi.desktop.playback.Downloads
+import com.pottyfi.shared.data.pi.DriveReset
+import com.pottyfi.shared.data.pi.DriveStatus
 import com.pottyfi.shared.theme.AmbientPalette
 import okhttp3.OkHttpClient
 import java.security.MessageDigest
@@ -167,6 +169,20 @@ fun main() {
 
     check("a download-made playlist is filed as an album", state.albumPlaylists.map { it.id } == listOf("p2"))
     check("hand-made playlists stay in Playlists", state.ownPlaylists.map { it.id } == listOf("p1"))
+
+    // The drive reset reported "Drive is back: drive already healthy, nothing to do" when
+    // it had done nothing at all, so a reset that found no fault looked like a broken button.
+    val noop = DriveStatus(health = "ok", reset = DriveReset(ok = true,
+        detail = "2026-11-25 14:58:45 drive already healthy, nothing to do"))
+    check("a reset that found nothing wrong says so",
+        noop.resetSummary.startsWith("The drive was already fine") &&
+            !noop.resetSummary.contains("Drive is back"))
+    val fixed = DriveStatus(health = "ok", reset = DriveReset(ok = true,
+        detail = "2026-11-25 15:00:02 recovered at step 2 (usbreset)"))
+    check("a reset that fixed it says the drive is back",
+        fixed.resetSummary == "Drive is back: recovered at step 2 (usbreset)", fixed.resetSummary)
+    val broken = DriveStatus(health = "gone", reset = DriveReset(ok = false, detail = ""))
+    check("a failed reset says it failed", broken.resetSummary == "Recovery failed")
 
     // Screens read these several times per recomposition, so each one must be worked
     // out once per state and handed back as the same list after that.
