@@ -95,6 +95,8 @@ fun CollectionScreen(
     ),
 ) {
     BackHandler(onBack = onBack)
+    // Runs on every visit, so a reopened playlist shows what the server has now.
+    LaunchedEffect(viewModel) { viewModel.onShown() }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val scheme = MaterialTheme.colorScheme
 

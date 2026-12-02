@@ -88,7 +88,6 @@ class CollectionViewModel(private val target: CollectionTarget) : ViewModel() {
 
     init {
         showCachedImmediately()
-        load()
         viewModelScope.launch {
             player.state.collect { playerState ->
                 val currentId = playerState.queue.getOrNull(playerState.queueIndex)?.mediaId
@@ -124,6 +123,16 @@ class CollectionViewModel(private val target: CollectionTarget) : ViewModel() {
         _state.update { it.copy(refreshing = true) }
         load()
     }
+
+    /**
+     * Fetch from the server every time the screen is shown, not once per ViewModel.
+     *
+     * This ViewModel is keyed on the collection and owned by the activity (there is no
+     * nav back stack to scope it to), so it outlives the screen. Loading only in init
+     * meant a playlist opened once kept that version for the life of the app: songs added
+     * on the server never showed up until the app was killed.
+     */
+    fun onShown() = load()
 
     /**
      * Paint the last known version of this collection before touching the network.
