@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -71,12 +72,18 @@ fun LyricsPanel(
 @Composable
 private fun SyncedLyrics(lyrics: Lyrics.Synced, positionMs: Long, onSeek: (Long) -> Unit) {
     val current = lyrics.indexAt(positionMs)
-    val listState = rememberLazyListState()
+    // One scroll state per song. A shared one carried the last song's position over,
+    // so the next track's lyrics opened at their end instead of their first line.
+    val listState = remember(lyrics) { LazyListState() }
 
     // Scroll only when the line changes, not on every position tick. The offset keeps
     // the current line about a third of the way down, so what is coming is visible.
     LaunchedEffect(current) {
-        if (current >= 0) {
+        // Before the first line (the intro, or the instant a new song starts) the top
+        // of the lyrics is where the reader should be.
+        if (current < 0) {
+            runCatching { listState.scrollToItem(0) }
+        } else {
             runCatching {
                 // An item lands at (top padding - offset), so the padding has to be taken
                 // back out or the line sits a padding's height lower than a third.
